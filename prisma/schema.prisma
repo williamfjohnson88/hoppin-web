@@ -1,0 +1,220 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+enum UserRole {
+  VIEWER
+  CREATOR
+  ADMIN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String?   @unique
+  emailVerified DateTime?
+  username      String?   @unique
+  displayName   String?
+  image         String?
+  bio           String?   @db.Text
+  role          UserRole  @default(VIEWER)
+  socialLinks   Json?
+  bannedAt      DateTime?
+  banReason     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  streams       Stream[]
+  followers     Follow[]       @relation("Following")
+  following     Follow[]       @relation("Follower")
+  chatMessages  ChatMessage[]
+  notifications Notification[]
+  reports       Report[]       @relation("Reporter")
+
+  @@index([username])
+  @@index([role])
+}
+
+model Stream {
+  id            String    @id @default(cuid())
+  userId        String
+  title         String
+  description   String?   @db.Text
+  categoryId    String?
+  tags          String[]
+  thumbnailUrl  String?
+  isLive        Boolean   @default(false)
+  viewerCount   Int       @default(0)
+  peakViewers   Int       @default(0)
+  startedAt     DateTime?
+  endedAt       DateTime?
+  streamKey     String    @unique @default(cuid())
+  ingestUrl     String?
+  playbackUrl   String?
+  muxAssetId    String?
+  muxPlaybackId String?
+  muxStreamId   String?
+  region        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     Category?     @relation(fields: [categoryId], references: [id])
+  chatMessages ChatMessage[]
+
+  @@index([userId])
+  @@index([categoryId])
+  @@index([isLive])
+  @@index([isLive, viewerCount(sort: Desc)])
+  @@index([muxStreamId])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  icon        String?
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  streams Stream[]
+
+  @@index([slug])
+  @@index([sortOrder])
+}
+
+model Tag {
+  id          String @id @default(cuid())
+  name        String @unique
+  slug        String @unique
+  streamCount Int    @default(0)
+
+  @@index([slug])
+  @@index([streamCount(sort: Desc)])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  streamId  String
+  userId    String
+  content   String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  stream Stream @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([streamId, createdAt])
+  @@index([userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // follow, stream_live, mention, system
+  title     String
+  body      String?
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  targetType String       // user, stream, message
+  targetId   String
+  reason     String
+  details    String?      @db.Text
+  status     ReportStatus @default(PENDING)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  reporter User @relation("Reporter", fields: [reporterId], references: [id])
+
+  @@index([status])
+  @@index([reporterId])
+  @@index([targetType, targetId])
+}
+
+model Upload {
+  id        String   @id @default(cuid())
+  userId    String
+  filename  String
+  mimeType  String
+  size      Int
+  url       String
+  key       String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

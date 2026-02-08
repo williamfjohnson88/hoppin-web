@@ -1,0 +1,55 @@
+version: "3.9"
+
+services:
+  # ---------- Hoppin App ----------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_BASE_URL=${NEXT_PUBLIC_BASE_URL:-http://localhost:3000}
+        - NEXT_PUBLIC_APP_NAME=${NEXT_PUBLIC_APP_NAME:-Hoppin}
+    container_name: hoppin-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-hoppin}:${POSTGRES_PASSWORD:-hoppin}@postgres:5432/${POSTGRES_DB:-hoppin}
+      - NODE_ENV=production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - hoppin-network
+
+  # ---------- PostgreSQL ----------
+  postgres:
+    image: postgres:16-alpine
+    container_name: hoppin-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hoppin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hoppin}
+      POSTGRES_DB: ${POSTGRES_DB:-hoppin}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hoppin} -d ${POSTGRES_DB:-hoppin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - hoppin-network
+
+volumes:
+  postgres-data:
+    driver: local
+
+networks:
+  hoppin-network:
+    driver: bridge
