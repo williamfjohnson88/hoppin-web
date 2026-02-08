@@ -21,6 +21,9 @@ const REQUIRED_IN_PRODUCTION = [
   "NEXTAUTH_URL",
 ] as const;
 
+// Check if we're in a build environment (Vercel, CI, etc.)
+const isBuildTime = !!(process.env.CI || process.env.VERCEL || process.env.BUILDING);
+
 const OPTIONAL_FEATURES: Record<string, { vars: string[]; label: string }> = {
   googleAuth: {
     vars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
@@ -108,7 +111,8 @@ export function validateEnv(): EnvCheckResult {
     for (const err of errors) {
       console.error(`  - ${err}`);
     }
-    if (isProd) {
+    // Only throw at runtime in production, not during build
+    if (isProd && !isBuildTime) {
       throw new Error(
         `Environment validation failed with ${errors.length} error(s). See logs above.`
       );
